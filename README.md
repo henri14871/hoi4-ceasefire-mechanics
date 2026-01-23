@@ -2,6 +2,8 @@
 
 Gameplay mod + lightweight script API for starting, breaking, and ending ceasefires in HOI4.
 
+https://steamcommunity.com/sharedfiles/filedetails/?id=3644095024
+
 ## What this is
 
 - Adds ceasefire mechanics (diplomatic actions, wargoals, on_actions, localisation).
