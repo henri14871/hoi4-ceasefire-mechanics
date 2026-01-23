@@ -1,0 +1,21 @@
+add_namespace = hc_example
+
+# Example visible event to trigger a ceasefire via the API.
+# Copy this file into your submod's `events/` folder if you want event-driven historical ceasefires.
+
+country_event = {
+    id = hc_example.1
+    title = hc_example.1.t
+    desc = hc_example.1.d
+    picture = GFX_report_event_generic_conference
+    is_triggered_only = yes
+
+    option = {
+        name = hc_example.1.a
+        # ROOT = country receiving this event
+        # Trigger a ceasefire between ROOT and FROM (event sender) using the API:
+        hidden_effect = {
+            country_event = { id = ceasefire_api.100 }
+        }
+    }
+}

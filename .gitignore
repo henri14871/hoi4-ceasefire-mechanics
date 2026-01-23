@@ -1,0 +1,17 @@
+# OS / editor
+Thumbs.db
+desktop.ini
+.DS_Store
+.vscode/
+.idea/
+
+# Temp / backup
+*.tmp
+*.bak
+*.swp
+*.log
+
+# Art sources (optional)
+*.psd
+*.xcf
+

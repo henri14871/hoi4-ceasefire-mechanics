@@ -1,0 +1,4 @@
+l_english:
+ hc_example.1.t: "Historical Ceasefire (Example)"
+ hc_example.1.d: "This is an example event from the historical ceasefire submod template. It triggers a ceasefire using the Ceasefire Mechanics API."
+ hc_example.1.a: "Proceed"

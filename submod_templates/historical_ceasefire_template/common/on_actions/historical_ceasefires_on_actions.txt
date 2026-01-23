@@ -1,0 +1,41 @@
+on_actions = {
+    # Example: a one-time ceasefire on a specific date, and a later forced break.
+    # Copy this file into your submod's `common/on_actions/` folder.
+    on_daily = {
+        effect = {
+            # Start ceasefire on 1940-01-01 (example)
+            if = {
+                limit = {
+                    date > 1940.1.1
+                    date < 1940.1.2
+                    NOT = { has_global_flag = hc_example_ceasefire_started }
+                }
+                set_global_flag = hc_example_ceasefire_started
+
+                # Call: ROOT = receiver, FROM = initiator
+                GER = {
+                    SOV = {
+                        country_event = { id = ceasefire_api.100 } # faction-rule ceasefire
+                    }
+                }
+            }
+
+            # Break ceasefire on 1940-06-01 (example)
+            if = {
+                limit = {
+                    date > 1940.6.1
+                    date < 1940.6.2
+                    NOT = { has_global_flag = hc_example_ceasefire_broken }
+                }
+                set_global_flag = hc_example_ceasefire_broken
+
+                # Call: ROOT = breaker, FROM = other signatory
+                GER = {
+                    SOV = {
+                        country_event = { id = ceasefire_api.200 } # break+resume (initiator-only)
+                    }
+                }
+            }
+        }
+    }
+}
