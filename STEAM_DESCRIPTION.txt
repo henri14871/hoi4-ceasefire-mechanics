@@ -1,0 +1,32 @@
+[h1]Ceasefire Mechanics[/h1]
+Adds ceasefire diplomacy to Hearts of Iron IV. Propose ceasefires mid-war, break them when it suits you, and let the AI do the same.
+
+[h2]Features[/h2]
+[list]
+[*] Propose a ceasefire to any country you're at war with
+[*] Break an active ceasefire and resume hostilities
+[*] Faction-aware — when a faction leader signs, the whole faction is bound
+[*] AI will propose and break ceasefires on its own
+[*] Configurable game rules set in the lobby
+[*] Submod API for scripting historical ceasefires
+[/list]
+
+[h2]Game Rules[/h2]
+[list]
+[*] Break cooldown (30 / 60 / 90 / 180 days)
+[*] AI ceasefire sending & breaking (Allowed / Blocked)
+[*] Who can break ceasefires (Faction leaders only / After truce expires)
+[*] Truce duration multiplier (x1 / x2 / x3 / x4)
+[*] Territory on ceasefire (Transfer ownership / Escrow)
+[*] Ceasefire events (Enabled / Disabled)
+[/list]
+
+[h2]Current Version[/h2]
+[b]Version:[/b] 2.0.0
+[b]HOI4:[/b] 1.17.3.0+
+[b]DLC Required:[/b] None
+[b]Dependencies:[/b] None
+[b]Achievements:[/b] No
+
+[h2]Links[/h2]
+[url=https://github.com/henri14871/hoi4-ceasefire-mechanics]Source & Devbuild[/url]

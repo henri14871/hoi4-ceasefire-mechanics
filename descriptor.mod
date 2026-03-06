@@ -4,5 +4,5 @@ tags={
 }
 name="Ceasefire Mechanics"
 picture="thumbnail.png"
-supported_version="1.17.3.0"
+supported_version="1.17.4.1"
 remote_file_id="3644095024"
