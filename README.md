@@ -2,7 +2,13 @@
 
 A Hearts of Iron IV gameplay mod that adds ceasefire diplomacy — propose, accept, break, and script historical ceasefires.
 
-**Version:** 1.4.3 | **HOI4:** 1.17.3.0 | **[Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3644095024)**
+<<<<<<< HEAD
+**Version:** 2.0.0 | **HOI4:** 1.17.3.0 | **[Steam Workshop](https://steamcommunity.com/sharedfiles/filedetails/?id=3644095024)**
+=======
+https://steamcommunity.com/sharedfiles/filedetails/?id=3644095024
+
+## What this is
+>>>>>>> 1ccd0b2c0243969f0c736bc729d1924b8c9f31fc
 
 ---
 
