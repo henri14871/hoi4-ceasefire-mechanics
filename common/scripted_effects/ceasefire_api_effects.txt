@@ -56,6 +56,30 @@ ceasefire_api__build_camps_faction = {
         set_country_flag = ceasefire_participant_against_@FROM
         set_country_flag = ceasefire_participant_with_@THIS
     }
+
+    # Include subjects (puppets) not already captured by faction membership
+    every_country = {
+        limit = {
+            is_subject = yes
+            is_subject_of = FROM
+            has_war_with = ROOT
+            NOT = { has_country_flag = ceasefire_tmp_sender_side }
+        }
+        set_country_flag = ceasefire_tmp_sender_side
+        set_country_flag = ceasefire_participant_against_@ROOT
+        set_country_flag = ceasefire_participant_with_@FROM
+    }
+    every_country = {
+        limit = {
+            is_subject = yes
+            is_subject_of = ROOT
+            has_war_with = FROM
+            NOT = { has_country_flag = ceasefire_tmp_receiver_side }
+        }
+        set_country_flag = ceasefire_tmp_receiver_side
+        set_country_flag = ceasefire_participant_against_@FROM
+        set_country_flag = ceasefire_participant_with_@ROOT
+    }
 }
 
 ceasefire_api__build_camps_faction_participants_only = {
@@ -109,6 +133,30 @@ ceasefire_api__build_camps_faction_participants_only = {
         set_country_flag = ceasefire_tmp_receiver_side
         set_country_flag = ceasefire_participant_against_@FROM
         set_country_flag = ceasefire_participant_with_@THIS
+    }
+
+    # Include subjects (puppets) not already captured by faction membership
+    every_country = {
+        limit = {
+            is_subject = yes
+            is_subject_of = FROM
+            has_war_with = ROOT
+            NOT = { has_country_flag = ceasefire_tmp_sender_side }
+        }
+        set_country_flag = ceasefire_tmp_sender_side
+        set_country_flag = ceasefire_participant_against_@ROOT
+        set_country_flag = ceasefire_participant_with_@FROM
+    }
+    every_country = {
+        limit = {
+            is_subject = yes
+            is_subject_of = ROOT
+            has_war_with = FROM
+            NOT = { has_country_flag = ceasefire_tmp_receiver_side }
+        }
+        set_country_flag = ceasefire_tmp_receiver_side
+        set_country_flag = ceasefire_participant_against_@FROM
+        set_country_flag = ceasefire_participant_with_@ROOT
     }
 }
 
@@ -218,8 +266,81 @@ ceasefire_api__apply_truce_or_nap_pair = {
     }
 }
 
+ceasefire_api__restore_escrow_states = {
+    # ROOT = one signatory, FROM = other signatory
+    # Restores escrowed state ownership and sets controllers (for break paths where war resumes).
+    # Requires: participant WITH/AGAINST flags still set.
+    if = {
+        limit = { has_game_rule = { rule = ceasefire_territory_rule option = ESCROW_OWNERSHIP } }
+        every_state = {
+            limit = {
+                has_state_flag = ceasefire_escrow_state
+                has_variable = ceasefire_escrow_original_owner
+                has_variable = ceasefire_transfer_to
+                OR = {
+                    AND = {
+                        var:ceasefire_transfer_to = { has_country_flag = ceasefire_participant_with_@ROOT has_country_flag = ceasefire_participant_against_@FROM }
+                        var:ceasefire_escrow_original_owner = { has_country_flag = ceasefire_participant_with_@FROM has_country_flag = ceasefire_participant_against_@ROOT }
+                    }
+                    AND = {
+                        var:ceasefire_transfer_to = { has_country_flag = ceasefire_participant_with_@FROM has_country_flag = ceasefire_participant_against_@ROOT }
+                        var:ceasefire_escrow_original_owner = { has_country_flag = ceasefire_participant_with_@ROOT has_country_flag = ceasefire_participant_against_@FROM }
+                    }
+                }
+            }
+            var:ceasefire_escrow_original_owner = { set_state_owner = PREV }
+            var:ceasefire_transfer_to = { set_state_controller = PREV }
+            clr_state_flag = ceasefire_escrow_state
+            clear_variable = ceasefire_escrow_original_owner
+            clear_variable = ceasefire_transfer_to
+        }
+    }
+}
+
+ceasefire_api__clear_escrow_metadata = {
+    # ROOT = one signatory, FROM = other signatory
+    # Clears escrow tracking without restoring ownership (for peaceful end paths).
+    # Requires: participant WITH/AGAINST flags still set.
+    if = {
+        limit = { has_game_rule = { rule = ceasefire_territory_rule option = ESCROW_OWNERSHIP } }
+        every_state = {
+            limit = {
+                has_state_flag = ceasefire_escrow_state
+                has_variable = ceasefire_escrow_original_owner
+                has_variable = ceasefire_transfer_to
+                OR = {
+                    AND = {
+                        var:ceasefire_transfer_to = { has_country_flag = ceasefire_participant_with_@ROOT has_country_flag = ceasefire_participant_against_@FROM }
+                        var:ceasefire_escrow_original_owner = { has_country_flag = ceasefire_participant_with_@FROM has_country_flag = ceasefire_participant_against_@ROOT }
+                    }
+                    AND = {
+                        var:ceasefire_transfer_to = { has_country_flag = ceasefire_participant_with_@FROM has_country_flag = ceasefire_participant_against_@ROOT }
+                        var:ceasefire_escrow_original_owner = { has_country_flag = ceasefire_participant_with_@ROOT has_country_flag = ceasefire_participant_against_@FROM }
+                    }
+                }
+            }
+            clr_state_flag = ceasefire_escrow_state
+            clear_variable = ceasefire_escrow_original_owner
+            clear_variable = ceasefire_transfer_to
+        }
+    }
+}
+
 ceasefire_api__execute_ceasefire_common = {
     log = "[CeasefireMechanics] [API] Executing ceasefire - Initiator: [FROM.GetName], Receiver: [ROOT.GetName]"
+
+    # Safety net: record ALL owned states of participants (catches engine auto-resolution)
+    every_country = {
+        limit = {
+            OR = {
+                has_country_flag = ceasefire_tmp_sender_side
+                has_country_flag = ceasefire_tmp_receiver_side
+            }
+        }
+        every_owned_state = {
+            set_variable = { ceasefire_tmp_state_owner = PREV }
+        }
+    }
 
     # Record occupied states for post-peace transfer
     every_country = {
@@ -227,6 +348,7 @@ ceasefire_api__execute_ceasefire_common = {
         every_controlled_state = {
             limit = { owner = { has_country_flag = ceasefire_tmp_receiver_side } }
             set_state_flag = ceasefire_tmp_transfer_state
+            set_state_flag = ceasefire_tmp_is_occupied
             set_variable = { ceasefire_transfer_to = PREV }
             if = {
                 limit = { has_game_rule = { rule = ceasefire_territory_rule option = ESCROW_OWNERSHIP } }
@@ -239,6 +361,7 @@ ceasefire_api__execute_ceasefire_common = {
         every_controlled_state = {
             limit = { owner = { has_country_flag = ceasefire_tmp_sender_side } }
             set_state_flag = ceasefire_tmp_transfer_state
+            set_state_flag = ceasefire_tmp_is_occupied
             set_variable = { ceasefire_transfer_to = PREV }
             if = {
                 limit = { has_game_rule = { rule = ceasefire_territory_rule option = ESCROW_OWNERSHIP } }
@@ -270,6 +393,30 @@ ceasefire_api__execute_ceasefire_common = {
             clear_variable = ceasefire_transfer_to
             clear_variable = ceasefire_escrow_original_owner
         }
+    }
+
+    # Safety net: restore home states lost to engine auto-resolution
+    every_state = {
+        limit = {
+            has_variable = ceasefire_tmp_state_owner
+            NOT = { has_state_flag = ceasefire_tmp_is_occupied }
+        }
+        set_temp_variable = { cf_current_owner = owner }
+        if = {
+            limit = {
+                NOT = { check_variable = { var = ceasefire_tmp_state_owner value = cf_current_owner compare = equals } }
+            }
+            var:ceasefire_tmp_state_owner = { transfer_state = PREV }
+        }
+        clear_variable = ceasefire_tmp_state_owner
+    }
+    every_state = {
+        limit = { has_variable = ceasefire_tmp_state_owner }
+        clear_variable = ceasefire_tmp_state_owner
+    }
+    every_state = {
+        limit = { has_state_flag = ceasefire_tmp_is_occupied }
+        clr_state_flag = ceasefire_tmp_is_occupied
     }
 
     # -------------------------------------------------------------------------
@@ -362,6 +509,8 @@ ceasefire_api__execute_ceasefire_common = {
     }
 
     # Cooldown flags on signatories
+    # Note: break cooldown is a single flag per country (not per-ceasefire).
+    # Starting a new ceasefire resets the timer for all existing ceasefires.
     clr_country_flag = ceasefire_break_cooldown
     set_country_flag = ceasefire_break_cooldown
     FROM = { clr_country_flag = ceasefire_break_cooldown set_country_flag = ceasefire_break_cooldown }
@@ -397,6 +546,8 @@ ceasefire_api_start_faction = {
     if = {
         limit = {
             has_war_with = FROM
+            NOT = { has_civil_war = yes }
+            FROM = { NOT = { has_civil_war = yes } }
             OR = { NOT = { is_in_faction = yes } is_faction_leader = yes }
             FROM = { OR = { NOT = { is_in_faction = yes } is_faction_leader = yes } }
         }
@@ -410,6 +561,8 @@ ceasefire_api_start_faction_participants_only = {
     if = {
         limit = {
             has_war_with = FROM
+            NOT = { has_civil_war = yes }
+            FROM = { NOT = { has_civil_war = yes } }
             OR = { NOT = { is_in_faction = yes } is_faction_leader = yes }
             FROM = { OR = { NOT = { is_in_faction = yes } is_faction_leader = yes } }
         }
@@ -420,12 +573,28 @@ ceasefire_api_start_faction_participants_only = {
 }
 
 ceasefire_api_start_two_country = {
-    if = { limit = { has_war_with = FROM } ceasefire_api__build_camps_two_country = yes ceasefire_api__execute_ceasefire_common = yes }
-    else = { log = "[CeasefireMechanics] [API] Ceasefire start blocked (not at war) - Initiator: [FROM.GetName], Receiver: [ROOT.GetName]" }
+    if = {
+        limit = {
+            has_war_with = FROM
+            NOT = { has_civil_war = yes }
+            FROM = { NOT = { has_civil_war = yes } }
+        }
+        ceasefire_api__build_camps_two_country = yes
+        ceasefire_api__execute_ceasefire_common = yes
+    }
+    else = { log = "[CeasefireMechanics] [API] Ceasefire start blocked (not at war or civil war active) - Initiator: [FROM.GetName], Receiver: [ROOT.GetName]" }
 }
 
 ceasefire_api_force_start_two_country = {
-    if = { limit = { has_war_with = FROM } ceasefire_api__build_camps_two_country = yes ceasefire_api__execute_ceasefire_common = yes }
+    if = {
+        limit = { has_war_with = FROM }
+        if = {
+            limit = { OR = { has_civil_war = yes FROM = { has_civil_war = yes } } }
+            log = "[CeasefireMechanics] [API] WARNING: Force-starting ceasefire during a civil war - Initiator: [FROM.GetName], Receiver: [ROOT.GetName]"
+        }
+        ceasefire_api__build_camps_two_country = yes
+        ceasefire_api__execute_ceasefire_common = yes
+    }
     else = { log = "[CeasefireMechanics] [API] Force ceasefire start blocked (not at war) - Initiator: [FROM.GetName], Receiver: [ROOT.GetName]" }
 }
 
@@ -501,6 +670,8 @@ ceasefire_api_break_and_resume_war = {
         FROM = { set_country_flag = ceasefire_break_in_progress }
         declare_war_on = { target = FROM type = ceasefire_resume_war }
 
+        ceasefire_api__restore_escrow_states = yes
+
         every_country = {
             limit = {
                 has_country_flag = ceasefire_participant_with_@ROOT
@@ -544,6 +715,7 @@ ceasefire_api_break_and_resume_war = {
             }
             clr_country_flag = ceasefire_break_in_progress
             clr_country_flag = ceasefire_participant_against_@FROM
+            clr_country_flag = ceasefire_participant_with_@ROOT
         }
         every_country = {
             limit = {
@@ -552,6 +724,7 @@ ceasefire_api_break_and_resume_war = {
             }
             clr_country_flag = ceasefire_break_in_progress
             clr_country_flag = ceasefire_participant_against_@ROOT
+            clr_country_flag = ceasefire_participant_with_@FROM
         }
 
         clr_country_flag = ceasefire_break_in_progress
@@ -591,6 +764,9 @@ ceasefire_api_force_break_and_resume_war = {
                 any_country = { has_country_flag = ceasefire_participant_with_@FROM has_country_flag = ceasefire_participant_against_@ROOT }
             }
         }
+
+        ceasefire_api__restore_escrow_states = yes
+
         every_country = {
             limit = { has_country_flag = ceasefire_participant_with_@ROOT has_country_flag = ceasefire_participant_against_@FROM }
             set_country_flag = ceasefire_break_in_progress
@@ -625,11 +801,13 @@ ceasefire_api_force_break_and_resume_war = {
             limit = { has_country_flag = ceasefire_participant_with_@ROOT has_country_flag = ceasefire_participant_against_@FROM }
             clr_country_flag = ceasefire_break_in_progress
             clr_country_flag = ceasefire_participant_against_@FROM
+            clr_country_flag = ceasefire_participant_with_@ROOT
         }
         every_country = {
             limit = { has_country_flag = ceasefire_participant_with_@FROM has_country_flag = ceasefire_participant_against_@ROOT }
             clr_country_flag = ceasefire_break_in_progress
             clr_country_flag = ceasefire_participant_against_@ROOT
+            clr_country_flag = ceasefire_participant_with_@FROM
         }
     }
     else = {
@@ -679,6 +857,8 @@ ceasefire_api_end_ceasefire = {
             clr_country_flag = ceasefire_honored_notified_with_@ROOT
         }
 
+        ceasefire_api__clear_escrow_metadata = yes
+
         if = {
             limit = {
                 OR = {
@@ -689,10 +869,12 @@ ceasefire_api_end_ceasefire = {
             every_country = {
                 limit = { has_country_flag = ceasefire_participant_with_@ROOT has_country_flag = ceasefire_participant_against_@FROM }
                 clr_country_flag = ceasefire_participant_against_@FROM
+                clr_country_flag = ceasefire_participant_with_@ROOT
             }
             every_country = {
                 limit = { has_country_flag = ceasefire_participant_with_@FROM has_country_flag = ceasefire_participant_against_@ROOT }
                 clr_country_flag = ceasefire_participant_against_@ROOT
+                clr_country_flag = ceasefire_participant_with_@FROM
             }
         }
         else = {
@@ -723,6 +905,8 @@ ceasefire_api_force_end_ceasefire = {
         clr_country_flag = ceasefire_honored_notified_with_@ROOT
     }
 
+    ceasefire_api__clear_escrow_metadata = yes
+
     if = {
         limit = {
             OR = {
@@ -730,8 +914,8 @@ ceasefire_api_force_end_ceasefire = {
                 any_country = { has_country_flag = ceasefire_participant_with_@FROM has_country_flag = ceasefire_participant_against_@ROOT }
             }
         }
-        every_country = { limit = { has_country_flag = ceasefire_participant_with_@ROOT has_country_flag = ceasefire_participant_against_@FROM } clr_country_flag = ceasefire_participant_against_@FROM }
-        every_country = { limit = { has_country_flag = ceasefire_participant_with_@FROM has_country_flag = ceasefire_participant_against_@ROOT } clr_country_flag = ceasefire_participant_against_@ROOT }
+        every_country = { limit = { has_country_flag = ceasefire_participant_with_@ROOT has_country_flag = ceasefire_participant_against_@FROM } clr_country_flag = ceasefire_participant_against_@FROM clr_country_flag = ceasefire_participant_with_@ROOT }
+        every_country = { limit = { has_country_flag = ceasefire_participant_with_@FROM has_country_flag = ceasefire_participant_against_@ROOT } clr_country_flag = ceasefire_participant_against_@ROOT clr_country_flag = ceasefire_participant_with_@FROM }
     }
     else = {
         every_country = { limit = { has_country_flag = ceasefire_participant_against_@FROM } clr_country_flag = ceasefire_participant_against_@FROM }

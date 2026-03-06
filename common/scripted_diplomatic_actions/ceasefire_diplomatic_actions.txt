@@ -45,6 +45,16 @@ scripted_diplomatic_actions = {
                 NOT = { is_subject = yes }
             }
 
+            # Civil wars have fundamental engine-level issues with white_peace + territory transfer.
+            custom_trigger_tooltip = {
+                tooltip = ceasefire_no_civil_war
+                NOT = { has_civil_war = yes }
+            }
+            custom_trigger_tooltip = {
+                tooltip = ceasefire_sender_no_civil_war
+                ROOT = { NOT = { has_civil_war = yes } }
+            }
+
             ROOT = {
                 OR = {
                     NOT = { has_country_flag = ceasefire_propose_cooldown }
@@ -98,6 +108,16 @@ scripted_diplomatic_actions = {
                 tooltip = ceasefire_target_cannot_be_subject
                 NOT = { is_subject = yes }
             }
+
+            # Civil wars have fundamental engine-level issues with white_peace + territory transfer.
+            custom_trigger_tooltip = {
+                tooltip = ceasefire_no_civil_war
+                NOT = { has_civil_war = yes }
+            }
+            custom_trigger_tooltip = {
+                tooltip = ceasefire_sender_no_civil_war
+                ROOT = { NOT = { has_civil_war = yes } }
+            }
         }
 
         send_description = ceasefire_send_desc
@@ -117,6 +137,16 @@ scripted_diplomatic_actions = {
             custom_trigger_tooltip = {
                 tooltip = ceasefire_target_cannot_be_subject
                 NOT = { is_subject = yes }
+            }
+
+            # Civil war may have started between proposal and acceptance.
+            custom_trigger_tooltip = {
+                tooltip = ceasefire_no_civil_war
+                NOT = { has_civil_war = yes }
+            }
+            custom_trigger_tooltip = {
+                tooltip = ceasefire_sender_no_civil_war
+                ROOT = { NOT = { has_civil_war = yes } }
             }
 
             # Both sides must be exhausted/near capitulation
@@ -245,6 +275,23 @@ scripted_diplomatic_actions = {
             }
 
             # ============================================================
+            # STEP 1B: Safety net - record ALL owned states of participants
+            # ============================================================
+            # Catches engine auto-resolution that can steal unoccupied home territory
+            # from capitulated nations when their last uncapitulated ally gets white_peace'd.
+            every_country = {
+                limit = {
+                    OR = {
+                        has_country_flag = ceasefire_tmp_sender_side
+                        has_country_flag = ceasefire_tmp_receiver_side
+                    }
+                }
+                every_owned_state = {
+                    set_variable = { ceasefire_tmp_state_owner = PREV }
+                }
+            }
+
+            # ============================================================
             # STEP 2: Record occupied states for post-peace transfer
             # ============================================================
             # white_peace will reset occupation control; store the current occupied states so we can transfer them after.
@@ -253,6 +300,7 @@ scripted_diplomatic_actions = {
                 every_controlled_state = {
                     limit = { owner = { has_country_flag = ceasefire_tmp_receiver_side } }
                     set_state_flag = ceasefire_tmp_transfer_state
+                    set_state_flag = ceasefire_tmp_is_occupied
                     set_variable = { ceasefire_transfer_to = PREV }
                     if = {
                         limit = { has_game_rule = { rule = ceasefire_territory_rule option = ESCROW_OWNERSHIP } }
@@ -265,6 +313,7 @@ scripted_diplomatic_actions = {
                 every_controlled_state = {
                     limit = { owner = { has_country_flag = ceasefire_tmp_sender_side } }
                     set_state_flag = ceasefire_tmp_transfer_state
+                    set_state_flag = ceasefire_tmp_is_occupied
                     set_variable = { ceasefire_transfer_to = PREV }
                     if = {
                         limit = { has_game_rule = { rule = ceasefire_territory_rule option = ESCROW_OWNERSHIP } }
@@ -360,6 +409,35 @@ scripted_diplomatic_actions = {
             #     clear_temp_array = ceasefire_tmp_controlled_provinces
             # }
             # ============================================================
+            # STEP 4B: Safety net - restore home states lost to engine auto-resolution
+            # ============================================================
+            # When the white_peace loop removes the last uncapitulated ally, the engine may
+            # auto-resolve the war and transfer ALL of a capitulated nation's states to the
+            # winner -- including unoccupied home territory. This restores those states.
+            every_state = {
+                limit = {
+                    has_variable = ceasefire_tmp_state_owner
+                    NOT = { has_state_flag = ceasefire_tmp_is_occupied }
+                }
+                set_temp_variable = { cf_current_owner = owner }
+                if = {
+                    limit = {
+                        NOT = { check_variable = { var = ceasefire_tmp_state_owner value = cf_current_owner compare = equals } }
+                    }
+                    var:ceasefire_tmp_state_owner = { transfer_state = PREV }
+                }
+                clear_variable = ceasefire_tmp_state_owner
+            }
+            every_state = {
+                limit = { has_variable = ceasefire_tmp_state_owner }
+                clear_variable = ceasefire_tmp_state_owner
+            }
+            every_state = {
+                limit = { has_state_flag = ceasefire_tmp_is_occupied }
+                clr_state_flag = ceasefire_tmp_is_occupied
+            }
+
+            # ============================================================
             # STEP 5: Create wargoals for both sides (after peace)
             # ============================================================
             # Create wargoals for all captured participants (full mesh across the two camps),
@@ -391,179 +469,12 @@ scripted_diplomatic_actions = {
             # ============================================================
             # STEP 6: Apply ceasefire truce + NAP (leaders + participants)
             # ============================================================
-            if = {
-                limit = { has_game_rule = { rule = ceasefire_break_cooldown_rule option = DAYS_30 } }
-                # Apply truce+NAP across the whole "camp vs camp" mesh to prevent non-leaders from re-starting the war.
+            # Apply truce+NAP across the whole "camp vs camp" mesh to prevent non-leaders from re-starting the war.
+            every_country = {
+                limit = { has_country_flag = ceasefire_tmp_sender_side }
                 every_country = {
-                    limit = { has_country_flag = ceasefire_tmp_sender_side }
-                    every_country = {
-                        limit = { has_country_flag = ceasefire_tmp_receiver_side }
-                        # Safety: never apply truce/NAP to a pair that is still at war (prevents broken "truce while fighting").
-                        if = {
-                            limit = { NOT = { has_war_with = PREV } }
-                            if = {
-                                limit = { has_game_rule = { rule = ceasefire_participant_break_rule option = AFTER_TRUCE } }
-                                # Truce duration is intentionally longer than the break cooldown (cooldown is only the minimum time before breaking).
-                                if = {
-                                    limit = { has_game_rule = { rule = ceasefire_truce_multiplier_rule option = X1 } }
-                                    set_truce = { target = PREV days = 30 }
-                                    PREV = { set_truce = { target = PREV days = 30 } }
-                                }
-                                else_if = {
-                                    limit = { has_game_rule = { rule = ceasefire_truce_multiplier_rule option = X2 } }
-                                    set_truce = { target = PREV days = 60 }
-                                    PREV = { set_truce = { target = PREV days = 60 } }
-                                }
-                                else_if = {
-                                    limit = { has_game_rule = { rule = ceasefire_truce_multiplier_rule option = X4 } }
-                                    set_truce = { target = PREV days = 120 }
-                                    PREV = { set_truce = { target = PREV days = 120 } }
-                                }
-                                else = {
-                                    # Default: X3
-                                    set_truce = { target = PREV days = 90 }
-                                    PREV = { set_truce = { target = PREV days = 90 } }
-                                }
-                            }
-                            else = {
-                                diplomatic_relation = { country = PREV relation = non_aggression_pact active = yes }
-                                set_truce = { target = PREV days = 9999 }
-                                PREV = {
-                                    diplomatic_relation = { country = PREV relation = non_aggression_pact active = yes }
-                                    set_truce = { target = PREV days = 9999 }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            else_if = {
-                limit = { has_game_rule = { rule = ceasefire_break_cooldown_rule option = DAYS_60 } }
-                every_country = {
-                    limit = { has_country_flag = ceasefire_tmp_sender_side }
-                    every_country = {
-                        limit = { has_country_flag = ceasefire_tmp_receiver_side }
-                        if = {
-                            limit = { NOT = { has_war_with = PREV } }
-                            if = {
-                                limit = { has_game_rule = { rule = ceasefire_participant_break_rule option = AFTER_TRUCE } }
-                                if = {
-                                    limit = { has_game_rule = { rule = ceasefire_truce_multiplier_rule option = X1 } }
-                                    set_truce = { target = PREV days = 60 }
-                                    PREV = { set_truce = { target = PREV days = 60 } }
-                                }
-                                else_if = {
-                                    limit = { has_game_rule = { rule = ceasefire_truce_multiplier_rule option = X2 } }
-                                    set_truce = { target = PREV days = 120 }
-                                    PREV = { set_truce = { target = PREV days = 120 } }
-                                }
-                                else_if = {
-                                    limit = { has_game_rule = { rule = ceasefire_truce_multiplier_rule option = X4 } }
-                                    set_truce = { target = PREV days = 240 }
-                                    PREV = { set_truce = { target = PREV days = 240 } }
-                                }
-                                else = {
-                                    # Default: X3
-                                    set_truce = { target = PREV days = 180 }
-                                    PREV = { set_truce = { target = PREV days = 180 } }
-                                }
-                            }
-                            else = {
-                                diplomatic_relation = { country = PREV relation = non_aggression_pact active = yes }
-                                set_truce = { target = PREV days = 9999 }
-                                PREV = {
-                                    diplomatic_relation = { country = PREV relation = non_aggression_pact active = yes }
-                                    set_truce = { target = PREV days = 9999 }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            else_if = {
-                limit = { has_game_rule = { rule = ceasefire_break_cooldown_rule option = DAYS_180 } }
-                every_country = {
-                    limit = { has_country_flag = ceasefire_tmp_sender_side }
-                    every_country = {
-                        limit = { has_country_flag = ceasefire_tmp_receiver_side }
-                        if = {
-                            limit = { NOT = { has_war_with = PREV } }
-                            if = {
-                                limit = { has_game_rule = { rule = ceasefire_participant_break_rule option = AFTER_TRUCE } }
-                                if = {
-                                    limit = { has_game_rule = { rule = ceasefire_truce_multiplier_rule option = X1 } }
-                                    set_truce = { target = PREV days = 180 }
-                                    PREV = { set_truce = { target = PREV days = 180 } }
-                                }
-                                else_if = {
-                                    limit = { has_game_rule = { rule = ceasefire_truce_multiplier_rule option = X2 } }
-                                    set_truce = { target = PREV days = 360 }
-                                    PREV = { set_truce = { target = PREV days = 360 } }
-                                }
-                                else_if = {
-                                    limit = { has_game_rule = { rule = ceasefire_truce_multiplier_rule option = X4 } }
-                                    set_truce = { target = PREV days = 720 }
-                                    PREV = { set_truce = { target = PREV days = 720 } }
-                                }
-                                else = {
-                                    # Default: X3
-                                    set_truce = { target = PREV days = 540 }
-                                    PREV = { set_truce = { target = PREV days = 540 } }
-                                }
-                            }
-                            else = {
-                                diplomatic_relation = { country = PREV relation = non_aggression_pact active = yes }
-                                set_truce = { target = PREV days = 9999 }
-                                PREV = {
-                                    diplomatic_relation = { country = PREV relation = non_aggression_pact active = yes }
-                                    set_truce = { target = PREV days = 9999 }
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-            else = {
-                # Default: 90 days cooldown
-                every_country = {
-                    limit = { has_country_flag = ceasefire_tmp_sender_side }
-                    every_country = {
-                        limit = { has_country_flag = ceasefire_tmp_receiver_side }
-                        if = {
-                            limit = { NOT = { has_war_with = PREV } }
-                            if = {
-                                limit = { has_game_rule = { rule = ceasefire_participant_break_rule option = AFTER_TRUCE } }
-                                if = {
-                                    limit = { has_game_rule = { rule = ceasefire_truce_multiplier_rule option = X1 } }
-                                    set_truce = { target = PREV days = 90 }
-                                    PREV = { set_truce = { target = PREV days = 90 } }
-                                }
-                                else_if = {
-                                    limit = { has_game_rule = { rule = ceasefire_truce_multiplier_rule option = X2 } }
-                                    set_truce = { target = PREV days = 180 }
-                                    PREV = { set_truce = { target = PREV days = 180 } }
-                                }
-                                else_if = {
-                                    limit = { has_game_rule = { rule = ceasefire_truce_multiplier_rule option = X4 } }
-                                    set_truce = { target = PREV days = 360 }
-                                    PREV = { set_truce = { target = PREV days = 360 } }
-                                }
-                                else = {
-                                    # Default: X3
-                                    set_truce = { target = PREV days = 270 }
-                                    PREV = { set_truce = { target = PREV days = 270 } }
-                                }
-                            }
-                            else = {
-                                diplomatic_relation = { country = PREV relation = non_aggression_pact active = yes }
-                                set_truce = { target = PREV days = 9999 }
-                                PREV = {
-                                    diplomatic_relation = { country = PREV relation = non_aggression_pact active = yes }
-                                    set_truce = { target = PREV days = 9999 }
-                                }
-                            }
-                        }
-                    }
+                    limit = { has_country_flag = ceasefire_tmp_receiver_side }
+                    ceasefire_api__apply_truce_or_nap_pair = yes
                 }
             }
             # ============================================================
@@ -590,41 +501,12 @@ scripted_diplomatic_actions = {
             # STEP 8: Set cooldown flags on both parties
             # ============================================================
             # Prevent immediately breaking the ceasefire.
-            if = {
-                limit = { has_game_rule = { rule = ceasefire_break_cooldown_rule option = DAYS_30 } }
+            # The game rule only affects how long the cooldown is checked (days > N), not the flag itself.
+            clr_country_flag = ceasefire_break_cooldown
+            set_country_flag = ceasefire_break_cooldown
+            ROOT = {
                 clr_country_flag = ceasefire_break_cooldown
                 set_country_flag = ceasefire_break_cooldown
-                ROOT = {
-                    clr_country_flag = ceasefire_break_cooldown
-                    set_country_flag = ceasefire_break_cooldown
-                }
-            }
-            else_if = {
-                limit = { has_game_rule = { rule = ceasefire_break_cooldown_rule option = DAYS_60 } }
-                clr_country_flag = ceasefire_break_cooldown
-                set_country_flag = ceasefire_break_cooldown
-                ROOT = {
-                    clr_country_flag = ceasefire_break_cooldown
-                    set_country_flag = ceasefire_break_cooldown
-                }
-            }
-            else_if = {
-                limit = { has_game_rule = { rule = ceasefire_break_cooldown_rule option = DAYS_180 } }
-                clr_country_flag = ceasefire_break_cooldown
-                set_country_flag = ceasefire_break_cooldown
-                ROOT = {
-                    clr_country_flag = ceasefire_break_cooldown
-                    set_country_flag = ceasefire_break_cooldown
-                }
-            }
-            else = {
-                # Default: 90 days
-                clr_country_flag = ceasefire_break_cooldown
-                set_country_flag = ceasefire_break_cooldown
-                ROOT = {
-                    clr_country_flag = ceasefire_break_cooldown
-                    set_country_flag = ceasefire_break_cooldown
-                }
             }
 
             # (Optional anti-spam) Prevent immediately proposing new ceasefires to anyone.
@@ -855,7 +737,7 @@ scripted_diplomatic_actions = {
                     multiply_temp_variable = { str = 140 } # ratio->points
                     round_temp_variable = str
                     subtract_from_temp_variable = { str = 140 } # ratio=1.0 -> 0
-                    clamp_temp_variable = { var = str min = -80 max = 220 }
+                    clamp_temp_variable = { var = str min = -140 max = 220 }
                     add = var:str
                 }
             }
@@ -922,6 +804,19 @@ scripted_diplomatic_actions = {
                     surrender_progress < 0.35
                     ROOT = { surrender_progress > 0.75 }
                 }
+
+                # If the sender's industry has collapsed, they're no longer a threat -- press on.
+                modifier = {
+                    add = -40
+                    ROOT = { num_of_factories < 30 }
+                    surrender_progress < 0.40
+                }
+                # Sender's manpower is depleted and we're doing fine.
+                modifier = {
+                    add = -30
+                    ROOT = { has_manpower < 50000 }
+                    surrender_progress < 0.30
+                }
             }
 
             ceasefire_ai_facing_strong_major_enemy = {
@@ -932,6 +827,61 @@ scripted_diplomatic_actions = {
                     any_enemy_country = {
                         is_major = yes
                         surrender_progress < 0.20
+                    }
+                }
+            }
+
+            ceasefire_ai_wargoal_against_sender = {
+                base = 0
+                modifier = {
+                    add = -60
+                    has_wargoal_against = ROOT
+                    surrender_progress < 0.50
+                }
+                modifier = {
+                    add = 30
+                    has_wargoal_against = ROOT
+                    surrender_progress > 0.65
+                }
+            }
+
+            ceasefire_ai_faction_leader_responsibility = {
+                base = 0
+                modifier = {
+                    add = -35
+                    is_faction_leader = yes
+                    surrender_progress < 0.45
+                }
+                modifier = {
+                    add = 25
+                    is_faction_leader = yes
+                    surrender_progress > 0.65
+                }
+            }
+
+            ceasefire_ai_casualties_pressure = {
+                base = 0
+                modifier = { add = 10 casualties_k > 200 }
+                modifier = { add = 15 casualties_k > 500 }
+                modifier = { add = 25 casualties_k > 1000 }
+                modifier = { add = 35 casualties_k > 2000 }
+            }
+
+            ceasefire_ai_multi_front_relief = {
+                base = 0
+                modifier = {
+                    add = 25
+                    any_enemy_country = {
+                        NOT = { tag = ROOT }
+                        surrender_progress < 0.50
+                    }
+                }
+                modifier = {
+                    add = 20
+                    any_enemy_country = {
+                        NOT = { tag = ROOT }
+                        is_major = yes
+                        surrender_progress < 0.30
                     }
                 }
             }
@@ -959,14 +909,24 @@ scripted_diplomatic_actions = {
 
             # If we're clearly winning, don't offer a ceasefire (press the advantage).
             modifier = {
-                add = -280
-                ROOT = { surrender_progress < 0.12 }
-                surrender_progress > 0.40
+                add = -350
+                ROOT = { surrender_progress < 0.08 }
+                surrender_progress > 0.30
             }
             modifier = {
                 add = -220
                 ROOT = { surrender_progress < 0.20 }
                 surrender_progress > 0.65
+            }
+
+            # Continuous winning advantage penalty: the bigger the gap where WE are ahead, the less we propose.
+            modifier = {
+                set_temp_variable = { win_gap = var:THIS.surrender_progress }
+                subtract_from_temp_variable = { win_gap = var:ROOT.surrender_progress }
+                clamp_temp_variable = { var = win_gap min = 0 max = 1.0 }
+                multiply_temp_variable = { win_gap = -300 }
+                round_temp_variable = win_gap
+                add = var:win_gap
             }
 
             # Relative desperation matters: if we're collapsing faster than the target, we look for a pause.
@@ -1006,6 +966,19 @@ scripted_diplomatic_actions = {
                 has_war_support > 0.60
                 has_stability > 0.55
             }
+            modifier = {
+                add = -100
+                ROOT = { surrender_progress < 0.40 }
+                surrender_progress < 0.15
+                has_war_support > 0.55
+                has_stability > 0.50
+            }
+            modifier = {
+                add = -80
+                ROOT = { surrender_progress > 0.30 }
+                surrender_progress < 0.10
+                has_war_support > 0.50
+            }
 
             # Domestic pressure (low war support / low stability) increases desire to pause the war.
             modifier = {
@@ -1031,13 +1004,20 @@ scripted_diplomatic_actions = {
             modifier = { add = 75 ROOT = { has_manpower < 30000 } }
             modifier = { add = 110 ROOT = { has_manpower < 10000 } }
 
-            # If we're outmatched overall, we're more likely to propose a ceasefire.
-            modifier = { add = 30 ROOT = { enemies_strength_ratio > 1.20 } }
-            modifier = { add = 70 ROOT = { enemies_strength_ratio > 1.60 } }
-            modifier = { add = 120 ROOT = { enemies_strength_ratio > 2.20 } }
-            modifier = { add = -70 ROOT = { enemies_strength_ratio < 0.85 } }
-            modifier = { add = -120 ROOT = { enemies_strength_ratio < 0.70 } }
-            modifier = { add = -200 ROOT = { enemies_strength_ratio < 0.55 } }
+            # Bilateral strength ratio against this specific target.
+            modifier = {
+                set_temp_variable = { str = THIS.enemies_strength_ratio@ROOT }
+                multiply_temp_variable = { str = -180 }
+                round_temp_variable = str
+                add_to_temp_variable = { str = 180 }
+                clamp_temp_variable = { var = str min = -200 max = 150 }
+                add = var:str
+            }
+
+            # Global pressure: if outnumbered by ALL enemies combined, secondary bonus.
+            modifier = { add = 20 ROOT = { enemies_strength_ratio > 1.30 } }
+            modifier = { add = 40 ROOT = { enemies_strength_ratio > 1.80 } }
+            modifier = { add = 60 ROOT = { enemies_strength_ratio > 2.50 } }
 
             # If we have strong strategic intent against the target, we don't pause unless we're truly desperate.
             modifier = {
@@ -1075,6 +1055,55 @@ scripted_diplomatic_actions = {
                 add = 40
                 ROOT = { surrender_progress > 0.45 }
                 surrender_progress > 0.45
+            }
+
+            # Multi-front war: pausing one front to concentrate on others.
+            modifier = {
+                add = 45
+                ROOT = {
+                    any_enemy_country = {
+                        NOT = { tag = PREV }
+                        surrender_progress < 0.60
+                    }
+                }
+            }
+            modifier = {
+                add = 30
+                ROOT = {
+                    any_enemy_country = {
+                        NOT = { tag = PREV }
+                        is_major = yes
+                        surrender_progress < 0.40
+                    }
+                }
+            }
+
+            # Heavy casualties erode willingness to continue even if territory is intact.
+            modifier = { add = 15 ROOT = { casualties_k > 200 } }
+            modifier = { add = 25 ROOT = { casualties_k > 500 } }
+            modifier = { add = 40 ROOT = { casualties_k > 1000 } }
+            modifier = { add = 60 ROOT = { casualties_k > 2000 } }
+            modifier = { add = 80 ROOT = { casualties_k > 4000 } }
+
+            # Political culture: democracies face pressure to end wars; fascist regimes reject compromise.
+            modifier = { add = 15 ROOT = { has_government = democratic } }
+            modifier = { add = -5 ROOT = { has_government = communism } }
+            modifier = { add = -25 ROOT = { has_government = fascism } }
+
+            # Faction leaders carry alliance credibility; proposing signals weakness.
+            modifier = {
+                add = -40
+                ROOT = {
+                    is_faction_leader = yes
+                    surrender_progress < 0.40
+                }
+            }
+            modifier = {
+                add = 30
+                ROOT = {
+                    is_faction_leader = yes
+                    surrender_progress > 0.60
+                }
             }
         }
     }

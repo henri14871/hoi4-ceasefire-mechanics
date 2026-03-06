@@ -65,6 +65,7 @@ End ceasefire (no war resume; cleanup only):
 - Start events do nothing unless the two signatories are actually at war (`ROOT has_war_with FROM`).
 - Faction-rule start events (`.100`/`.101`) also require faction leaders if a signatory is in a faction.
 - “Force” events are intended for historical edge-cases; use them sparingly.
+- The break cooldown is a single flag per country, not per-ceasefire. Starting a new ceasefire resets the cooldown timer for all existing ceasefires on that country.
 
 ## Files implementing the API
 

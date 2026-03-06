@@ -325,10 +325,12 @@ scripted_diplomatic_actions = {
              every_country = {
                 limit = { has_country_flag = ceasefire_tmp_breaker_camp }
                 clr_country_flag = ceasefire_participant_against_@PREV
+                clr_country_flag = ceasefire_participant_with_@ROOT
              }
              every_country = {
                 limit = { has_country_flag = ceasefire_tmp_target_camp }
                 clr_country_flag = ceasefire_participant_against_@ROOT
+                clr_country_flag = ceasefire_participant_with_@PREV
              }
  
               # Clear temporary camps used during restore.
@@ -410,12 +412,56 @@ scripted_diplomatic_actions = {
             }
 
             # Political signal: democracies are less inclined to break truces without a strong advantage.
-            modifier = { add = -20 ROOT = { has_government = democratic } }
-            modifier = { add = 10 ROOT = { has_government = communism } }
-            modifier = { add = 15 ROOT = { has_government = fascism } }
+            modifier = { add = -35 ROOT = { has_government = democratic } }
+            modifier = { add = 15 ROOT = { has_government = communism } }
+            modifier = { add = 30 ROOT = { has_government = fascism } }
 
             # Majors are slightly more willing to resume wars once positioned well.
             modifier = { add = 10 ROOT = { is_major = yes } }
+
+            # Recovery readiness: if we've used the ceasefire to rebuild, we're ready to resume.
+            modifier = {
+                add = 35
+                ROOT = {
+                    surrender_progress < 0.10
+                    has_war_support > 0.50
+                    has_stability > 0.50
+                }
+            }
+            modifier = {
+                add = 20
+                ROOT = {
+                    has_manpower > 500000
+                    surrender_progress < 0.15
+                }
+            }
+            modifier = { add = 15 ROOT = { num_of_factories > 50 } }
+            modifier = { add = 25 ROOT = { num_of_factories > 100 } }
+
+            # Don't open a second front while already fighting another war.
+            modifier = {
+                add = -120
+                ROOT = {
+                    has_war = yes
+                    any_enemy_country = {
+                        NOT = { tag = PREV }
+                        surrender_progress < 0.60
+                    }
+                }
+            }
+            # Unless all other wars are essentially won.
+            modifier = {
+                add = 50
+                ROOT = {
+                    has_war = yes
+                    NOT = {
+                        any_enemy_country = {
+                            NOT = { tag = PREV }
+                            surrender_progress < 0.70
+                        }
+                    }
+                }
+            }
         }
     }
 }

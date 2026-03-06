@@ -239,6 +239,7 @@ on_actions = {
                               has_country_flag = ceasefire_participant_against_@ROOT
                           }
                           clr_country_flag = ceasefire_participant_against_@ROOT
+                          clr_country_flag = ceasefire_participant_with_@FROM
                       }
                       every_country = {
                           limit = {
@@ -246,6 +247,7 @@ on_actions = {
                               has_country_flag = ceasefire_participant_against_@FROM
                           }
                           clr_country_flag = ceasefire_participant_against_@FROM
+                          clr_country_flag = ceasefire_participant_with_@ROOT
                       }
                   }
                   else = {
@@ -451,11 +453,13 @@ on_actions = {
                         every_country = {
                             limit = { has_country_flag = ceasefire_participant_against_@PREV }
                             clr_country_flag = ceasefire_participant_against_@PREV
+                            clr_country_flag = ceasefire_participant_with_@THIS
                         }
                         PREV = {
                             every_country = {
                                 limit = { has_country_flag = ceasefire_participant_against_@PREV }
                                 clr_country_flag = ceasefire_participant_against_@PREV
+                                clr_country_flag = ceasefire_participant_with_@THIS
                             }
                         }
 
